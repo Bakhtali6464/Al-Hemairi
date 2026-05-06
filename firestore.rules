@@ -1,0 +1,82 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Admin helper (using a dedicated collection for admins)
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Products Collection ---
+    match /products/{productId} {
+      function isValidProduct(data) {
+        return data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+               data.price is number && data.price >= 0 &&
+               data.condition in ['New', 'Used'] &&
+               (data.imageUrl == null || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+               (data.description == null || (data.description is string && data.description.size() <= 2000)) &&
+               (data.category == null || (data.category is string && data.category.size() <= 100));
+      }
+
+      // Public can read products
+      allow get: if true;
+      allow list: if true;
+
+      // Only Admin can write products
+      allow create: if isAdmin() && 
+                    isValidId(productId) && 
+                    isValidProduct(incoming()) &&
+                    incoming().createdAt == request.time;
+                    
+      allow update: if isAdmin() && 
+                    isValidProduct(incoming()) &&
+                    incoming().updatedAt == request.time &&
+                    incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin();
+    }
+
+    // --- Service Requests Collection ---
+    match /serviceRequests/{requestId} {
+      function isValidRequest(data) {
+        return data.customerName is string && data.customerName.size() > 0 && data.customerName.size() <= 100 &&
+               data.phoneNumber is string && data.phoneNumber.size() > 0 && data.phoneNumber.size() <= 30 &&
+               data.deviceType is string && data.deviceType.size() > 0 && data.deviceType.size() <= 100 &&
+               data.issue is string && data.issue.size() <= 1000 &&
+               data.status in ['Pending', 'In Progress', 'Completed', 'Cancelled'];
+      }
+
+      // Public can create service requests
+      allow create: if isValidId(requestId) &&
+                    isValidRequest(incoming()) &&
+                    incoming().status == 'Pending' &&
+                    incoming().createdAt == request.time;
+
+      // Only admins can read or update service requests
+      allow read, update, delete: if isAdmin();
+    }
+
+    // --- Admin Collection (for roles) ---
+    match /admins/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      // Writing to admins is restricted to higher-level (manual or cloud console) setup for security.
+      allow write: if false; 
+    }
+  }
+}

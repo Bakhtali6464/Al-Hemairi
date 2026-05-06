@@ -1,0 +1,8 @@
+{
+  "name": "Al Hemairi Trading Co.",
+  "description": "Business website for Al Hemairi Trading Co. in Qatar, featuring home appliance repairs and an e-commerce platform for new and used electronics.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": []
+}
